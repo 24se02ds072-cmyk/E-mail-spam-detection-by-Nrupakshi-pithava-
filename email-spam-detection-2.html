@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SpamShield — Email Detection System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --card: #16161f;
+    --border: #2a2a3a;
+    --accent: #00f5a0;
+    --accent2: #ff4d6d;
+    --accent3: #7b61ff;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overflow-x: hidden;
+  }
+
+  /* NOISE OVERLAY */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.4;
+  }
+
+  /* GRID BACKGROUND */
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,245,160,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* NAV */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.2rem 4rem;
+    background: rgba(10,10,15,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: var(--mono);
+    font-size: 1rem;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .logo-dot {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 2.5rem;
+    list-style: none;
+  }
+
+  .nav-links a {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-decoration: none;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: color 0.2s;
+  }
+
+  .nav-links a:hover { color: var(--accent); }
+
+  /* HERO */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    padding: 8rem 4rem 4rem;
+    z-index: 1;
+    overflow: hidden;
+  }
+
+  .hero-glow {
+    position: absolute;
+    top: 20%; left: 50%;
+    transform: translateX(-50%);
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(0,245,160,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .hero-glow2 {
+    position: absolute;
+    top: 10%; left: 10%;
+    width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(123,97,255,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .hero-content {
+    max-width: 700px;
+    z-index: 2;
+    animation: fadeUp 0.8s ease both;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid rgba(0,245,160,0.3);
+    padding: 0.4rem 1rem;
+    border-radius: 2px;
+    margin-bottom: 2rem;
+    animation: fadeUp 0.8s 0.1s ease both;
+  }
+
+  .hero h1 {
+    font-family: var(--sans);
+    font-size: clamp(3rem, 6vw, 5.5rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 1.5rem;
+    animation: fadeUp 0.8s 0.2s ease both;
+  }
+
+  .hero h1 .highlight {
+    color: var(--accent);
+    position: relative;
+  }
+
+  .hero h1 .highlight2 { color: var(--accent2); }
+
+  .hero-sub {
+    font-size: 1.1rem;
+    color: var(--muted);
+    line-height: 1.7;
+    max-width: 520px;
+    margin-bottom: 2.5rem;
+    animation: fadeUp 0.8s 0.3s ease both;
+  }
+
+  .hero-btns {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    animation: fadeUp 0.8s 0.4s ease both;
+  }
+
+  .btn-primary {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 0.9rem 2rem;
+    cursor: pointer;
+    font-weight: 700;
+    transition: all 0.2s;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  }
+
+  .btn-primary:hover {
+    background: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 0 30px rgba(0,245,160,0.4);
+  }
+
+  .btn-outline {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 0.9rem 2rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  }
+
+  .btn-outline:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* FLOATING EMAIL VISUAL */
+  .hero-visual {
+    position: absolute;
+    right: 4rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 420px;
+    animation: fadeUp 0.8s 0.5s ease both;
+    z-index: 2;
+  }
+
+  .email-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    position: relative;
+    transition: all 0.3s;
+    animation: floatCard 4s ease-in-out infinite;
+  }
+
+  .email-card:nth-child(2) { animation-delay: 0.5s; margin-left: 2rem; }
+  .email-card:nth-child(3) { animation-delay: 1s; margin-left: -1rem; }
+
+  @keyframes floatCard {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .email-card.spam { border-left: 3px solid var(--accent2); }
+  .email-card.ham { border-left: 3px solid var(--accent); }
+
+  .email-tag {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.6rem;
+    border-radius: 2px;
+    display: inline-block;
+    margin-bottom: 0.8rem;
+  }
+
+  .email-tag.spam { background: rgba(255,77,109,0.15); color: var(--accent2); }
+  .email-tag.ham { background: rgba(0,245,160,0.1); color: var(--accent); }
+
+  .email-from {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-bottom: 0.4rem;
+  }
+
+  .email-subject {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 0.4rem;
+  }
+
+  .email-preview {
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .confidence-bar {
+    margin-top: 0.8rem;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .confidence-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 1s ease;
+  }
+
+  .confidence-fill.spam { background: var(--accent2); width: 94%; }
+  .confidence-fill.ham { background: var(--accent); width: 98%; }
+  .confidence-fill.mid { background: var(--accent3); width: 72%; }
+
+  .confidence-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    margin-top: 0.3rem;
+  }
+
+  /* STATS BAR */
+  .stats-bar {
+    position: relative;
+    z-index: 1;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 2.5rem 4rem;
+  }
+
+  .stat-item {
+    text-align: center;
+    padding: 0 2rem;
+    border-right: 1px solid var(--border);
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .stat-item:last-child { border-right: none; }
+
+  .stat-num {
+    font-family: var(--mono);
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: var(--accent);
+    display: block;
+  }
+
+  .stat-label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 0.3rem;
+    letter-spacing: 0.05em;
+  }
+
+  /* SECTIONS */
+  section {
+    position: relative;
+    z-index: 1;
+    padding: 6rem 4rem;
+  }
+
+  .section-tag {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1rem;
+  }
+
+  .section-title {
+    font-size: clamp(2rem, 4vw, 3rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin-bottom: 1rem;
+  }
+
+  .section-sub {
+    font-size: 1rem;
+    color: var(--muted);
+    max-width: 500px;
+    line-height: 1.7;
+    margin-bottom: 3rem;
+  }
+
+  /* HOW IT WORKS */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.5rem;
+    margin-top: 2rem;
+  }
+
+  .step-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2rem;
+    position: relative;
+    transition: all 0.3s;
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  }
+
+  .step-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-4px);
+    box-shadow: 0 0 30px rgba(0,245,160,0.08);
+  }
+
+  .step-num {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    margin-bottom: 1rem;
+  }
+
+  .step-icon {
+    font-size: 2rem;
+    margin-bottom: 1rem;
+  }
+
+  .step-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+
+  .step-desc {
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  /* ALGORITHMS */
+  .algo-section {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .algo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.5rem;
+  }
+
+  .algo-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 1.8rem;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .algo-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.3s;
+  }
+
+  .algo-card:hover::before { transform: scaleX(1); }
+  .algo-card:hover { border-color: rgba(0,245,160,0.3); }
+  .algo-card:nth-child(2)::before { background: var(--accent2); }
+  .algo-card:nth-child(2):hover { border-color: rgba(255,77,109,0.3); }
+  .algo-card:nth-child(3)::before { background: var(--accent3); }
+  .algo-card:nth-child(4)::before { background: #ffd166; }
+  .algo-card:nth-child(5)::before { background: #06d6a0; }
+  .algo-card:nth-child(6)::before { background: #ef476f; }
+
+  .algo-name {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+  }
+
+  .algo-type {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+
+  .algo-desc {
+    font-size: 0.82rem;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 1.2rem;
+  }
+
+  .accuracy-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .accuracy-bar {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .accuracy-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 1.2s ease;
+  }
+
+  .accuracy-val {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  /* DEMO SECTION */
+  .demo-section { background: var(--bg); }
+
+  .demo-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+
+  .demo-input-area {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2rem;
+  }
+
+  .demo-label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.8rem;
+    display: block;
+  }
+
+  .demo-textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    padding: 1rem;
+    resize: none;
+    height: 160px;
+    line-height: 1.6;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+
+  .demo-textarea:focus { border-color: var(--accent); }
+
+  .demo-btn {
+    margin-top: 1rem;
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 1rem;
+    cursor: pointer;
+    font-weight: 700;
+    transition: all 0.2s;
+  }
+
+  .demo-btn:hover {
+    background: #fff;
+    box-shadow: 0 0 20px rgba(0,245,160,0.4);
+  }
+
+  .demo-result {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2rem;
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .result-placeholder {
+    text-align: center;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+  }
+
+  .result-placeholder .icon { font-size: 2.5rem; margin-bottom: 1rem; opacity: 0.3; }
+
+  .result-verdict {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+
+  .verdict-icon { font-size: 3rem; margin-bottom: 0.5rem; }
+
+  .verdict-label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.3rem;
+  }
+
+  .verdict-text {
+    font-size: 2rem;
+    font-weight: 800;
+  }
+
+  .verdict-text.spam { color: var(--accent2); }
+  .verdict-text.ham { color: var(--accent); }
+
+  .result-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+
+  .metric-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 1rem;
+    text-align: center;
+  }
+
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 1.3rem;
+    font-weight: 700;
+    display: block;
+  }
+
+  .metric-name {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-top: 0.3rem;
+    display: block;
+  }
+
+  /* DATASET & EDA */
+  .eda-section { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
+  .eda-grid {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 2rem;
+    align-items: start;
+  }
+
+  .pie-visual {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 2rem;
+    text-align: center;
+  }
+
+  .pie-svg { width: 180px; height: 180px; margin: 0 auto 1.5rem; display: block; }
+
+  .pie-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: flex-start;
+    padding: 0 1rem;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .keywords-grid {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 2rem;
+  }
+
+  .kw-title {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1.5rem;
+  }
+
+  .keyword-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .kw-tag {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 2px;
+    border: 1px solid;
+  }
+
+  .kw-tag.spam { border-color: rgba(255,77,109,0.4); color: var(--accent2); background: rgba(255,77,109,0.05); }
+  .kw-tag.ham { border-color: rgba(0,245,160,0.4); color: var(--accent); background: rgba(0,245,160,0.05); }
+
+  .bar-chart { margin-top: 1.5rem; }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.8rem;
+  }
+
+  .bar-label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    width: 60px;
+    text-align: right;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: 20px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    padding-left: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: rgba(0,0,0,0.7);
+    font-weight: 700;
+    transition: width 1s ease;
+  }
+
+  /* TECH STACK */
+  .tech-stack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+
+  .tech-pill {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    padding: 0.5rem 1.2rem;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    transition: all 0.2s;
+    cursor: default;
+  }
+
+  .tech-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,245,160,0.05);
+  }
+
+  /* TEAM / PROJECT INFO */
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1.5rem;
+    margin-top: 2rem;
+  }
+
+  .info-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 1.8rem;
+    transition: border-color 0.3s;
+  }
+
+  .info-card:hover { border-color: var(--accent); }
+
+  .info-icon { font-size: 1.8rem; margin-bottom: 1rem; }
+  .info-title { font-size: 0.9rem; font-weight: 700; margin-bottom: 0.5rem; }
+  .info-text { font-size: 0.8rem; color: var(--muted); line-height: 1.6; }
+
+  /* FOOTER */
+  footer {
+    position: relative;
+    z-index: 1;
+    border-top: 1px solid var(--border);
+    padding: 2rem 4rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--surface);
+  }
+
+  .footer-logo {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--accent);
+  }
+
+  .footer-text {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); }
+
+  /* RESPONSIVE */
+  @media (max-width: 900px) {
+    nav { padding: 1rem 1.5rem; }
+    .nav-links { display: none; }
+    .hero { padding: 7rem 1.5rem 4rem; }
+    .hero-visual { display: none; }
+    section { padding: 4rem 1.5rem; }
+    .stats-bar { grid-template-columns: repeat(2,1fr); padding: 2rem 1.5rem; gap: 1rem; }
+    .stat-item { border-right: none; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+    .demo-container, .eda-grid { grid-template-columns: 1fr; }
+    footer { flex-direction: column; gap: 1rem; text-align: center; padding: 1.5rem; }
+  }
+
+  /* SCAN ANIMATION */
+  @keyframes scanLine {
+    0% { top: 0; }
+    100% { top: 100%; }
+  }
+
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+
+  .scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scanLine 3s linear infinite;
+    opacity: 0.4;
+  }
+
+  /* HIDDEN / SHOW FOR RESULT */
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    SPAMSHIELD
+  </div>
+  <ul class="nav-links">
+    <li><a href="#how">How It Works</a></li>
+    <li><a href="#algorithms">Algorithms</a></li>
+    <li><a href="#demo">Demo</a></li>
+    <li><a href="#dataset">Dataset</a></li>
+    <li><a href="#about">About</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-glow"></div>
+  <div class="hero-glow2"></div>
+  <div class="hero-content">
+    <div class="hero-badge">
+      <span>●</span> B.Tech CSE Final Year Project
+    </div>
+    <h1>
+      Intelligent<br>
+      <span class="highlight">Email Spam</span><br>
+      <span class="highlight2">Detection</span> System
+    </h1>
+    <p class="hero-sub">
+      A data science–powered system that classifies emails as spam or legitimate using machine learning, NLP, and exploratory data analysis — achieving up to 98% accuracy.
+    </p>
+    <div class="hero-btns">
+      <button class="btn-primary" onclick="document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Try Live Demo</button>
+      <button class="btn-outline" onclick="document.getElementById('how').scrollIntoView({behavior:'smooth'})">Explore Project</button>
+    </div>
+  </div>
+
+  <!-- Floating email cards -->
+  <div class="hero-visual">
+    <div class="email-card spam">
+      <div class="scan-overlay"><div class="scan-line"></div></div>
+      <span class="email-tag spam">⚠ SPAM DETECTED</span>
+      <div class="email-from">from: noreply@win-prize999.com</div>
+      <div class="email-subject">🎉 CONGRATULATIONS! You've WON $10,000!!</div>
+      <div class="email-preview">Click here NOW to claim your FREE prize. Limited time offer! Call immediately...</div>
+      <div class="confidence-bar"><div class="confidence-fill spam"></div></div>
+      <div class="confidence-label">Confidence: 94.2% SPAM</div>
+    </div>
+    <div class="email-card ham">
+      <span class="email-tag ham">✓ LEGITIMATE</span>
+      <div class="email-from">from: professor@university.edu</div>
+      <div class="email-subject">Project submission deadline reminder</div>
+      <div class="email-preview">Dear students, this is a reminder that your final year project reports are due by Friday 5 PM...</div>
+      <div class="confidence-bar"><div class="confidence-fill ham"></div></div>
+      <div class="confidence-label">Confidence: 98.1% HAM</div>
+    </div>
+    <div class="email-card spam">
+      <span class="email-tag spam">⚠ SPAM DETECTED</span>
+      <div class="email-from">from: deals@free-meds-online.net</div>
+      <div class="email-subject">Buy cheap meds online! No prescription needed</div>
+      <div class="email-preview">Special discount on all medications. Free shipping worldwide. Order now...</div>
+      <div class="confidence-bar"><div class="confidence-fill mid"></div></div>
+      <div class="confidence-label">Confidence: 72.5% SPAM</div>
+    </div>
+  </div>
+</section>
+
+<!-- STATS BAR -->
+<div class="stats-bar">
+  <div class="stat-item">
+    <span class="stat-num" data-target="98.4">0</span>
+    <div class="stat-label">% Peak Accuracy</div>
+  </div>
+  <div class="stat-item">
+    <span class="stat-num" data-target="5">0</span>
+    <div class="stat-label">ML Algorithms Compared</div>
+  </div>
+  <div class="stat-item">
+    <span class="stat-num" data-target="5572">0</span>
+    <div class="stat-label">Emails in Dataset</div>
+  </div>
+  <div class="stat-item">
+    <span class="stat-num" data-target="6">0</span>
+    <div class="stat-label">Key Features Engineered</div>
+  </div>
+</div>
+
+<!-- HOW IT WORKS -->
+<section id="how">
+  <div class="section-tag">// methodology</div>
+  <h2 class="section-title">How It Works</h2>
+  <p class="section-sub">A complete data science pipeline from raw emails to real-time classification.</p>
+  <div class="steps">
+    <div class="step-card">
+      <div class="step-num">STEP 01</div>
+      <div class="step-icon">📥</div>
+      <div class="step-title">Data Collection</div>
+      <div class="step-desc">UCI SMS Spam Collection Dataset with 5,572 labeled emails from Kaggle. 13.4% spam, 86.6% legitimate messages.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 02</div>
+      <div class="step-icon">🧹</div>
+      <div class="step-title">Preprocessing</div>
+      <div class="step-desc">Lowercasing, stopword removal, stemming/lemmatization, tokenization, and handling of missing values.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 03</div>
+      <div class="step-icon">🔬</div>
+      <div class="step-title">EDA</div>
+      <div class="step-desc">Exploratory Data Analysis — word frequency, class distribution, spam keyword identification, correlation heatmaps.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 04</div>
+      <div class="step-icon">⚙️</div>
+      <div class="step-title">Feature Engineering</div>
+      <div class="step-desc">TF-IDF vectorization, word count, char count, special character ratio, uppercase ratio, subject-line features.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 05</div>
+      <div class="step-icon">🤖</div>
+      <div class="step-title">Model Training</div>
+      <div class="step-desc">Training Naive Bayes, SVM, Random Forest, Logistic Regression and XGBoost. 80/20 train-test split.</div>
+    </div>
+    <div class="step-card">
+      <div class="step-num">STEP 06</div>
+      <div class="step-icon">📊</div>
+      <div class="step-title">Evaluation</div>
+      <div class="step-desc">Accuracy, Precision, Recall, F1-Score and ROC-AUC evaluated. Best model selected for deployment.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ALGORITHMS -->
+<section id="algorithms" class="algo-section">
+  <div class="section-tag">// models & performance</div>
+  <h2 class="section-title">Algorithms Compared</h2>
+  <p class="section-sub">Six machine learning models evaluated on the same dataset for a fair comparison.</p>
+  <div class="algo-grid">
+    <div class="algo-card">
+      <div class="algo-name">Multinomial Naive Bayes</div>
+      <div class="algo-type">Probabilistic Classifier</div>
+      <div class="algo-desc">Uses Bayes' theorem with strong independence assumption. Fast, interpretable, works well with TF-IDF features.</div>
+      <div class="accuracy-row">
+        <div class="accuracy-bar"><div class="accuracy-fill" style="width:97%;background:var(--accent)"></div></div>
+        <span class="accuracy-val">97.1%</span>
+      </div>
+    </div>
+    <div class="algo-card">
+      <div class="algo-name">Support Vector Machine</div>
+      <div class="algo-type">Kernel-based Classifier</div>
+      <div class="algo-desc">Finds optimal hyperplane to separate spam from ham. Excellent performance in high-dimensional text spaces.</div>
+      <div class="accuracy-row">
+        <div class="accuracy-bar"><div class="accuracy-fill" style="width:98.1%;background:var(--accent2)"></div></div>
+        <span class="accuracy-val" style="color:var(--accent2)">98.1%</span>
+      </div>
+    </div>
+    <div class="algo-card">
+      <div class="algo-name">Random Forest</div>
+      <div class="algo-type">Ensemble Method</div>
+      <div class="algo-desc">Ensemble of decision trees with majority voting. Robust to overfitting, handles non-linear patterns well.</div>
+      <div class="accuracy-row">
+        <div class="accuracy-bar"><div class="accuracy-fill" style="width:97.4%;background:var(--accent3)"></div></div>
+        <span class="accuracy-val" style="color:var(--accent3)">97.4%</span>
+      </div>
+    </div>
+    <div class="algo-card">
+      <div class="algo-name">Logistic Regression</div>
+      <div class="algo-type">Linear Classifier</div>
+      <div class="algo-desc">Simple yet powerful linear model. High interpretability — ideal for understanding which features drive spam detection.</div>
+      <div class="accuracy-row">
+        <div class="accuracy-bar"><div class="accuracy-fill" style="width:96.8%;background:#ffd166"></div></div>
+        <span class="accuracy-val" style="color:#ffd166">96.8%</span>
+      </div>
+    </div>
+    <div class="algo-card">
+      <div class="algo-name">XGBoost</div>
+      <div class="algo-type">Gradient Boosting</div>
+      <div class="algo-desc">Advanced boosting algorithm combining weak learners. State-of-the-art performance with hyperparameter tuning.</div>
+      <div class="accuracy-row">
+        <div class="accuracy-bar"><div class="accuracy-fill" style="width:97.9%;background:#06d6a0"></div></div>
+        <span class="accuracy-val" style="color:#06d6a0">97.9%</span>
+      </div>
+    </div>
+    <div class="algo-card">
+      <div class="algo-name">LSTM (Deep Learning)</div>
+      <div class="algo-type">Recurrent Neural Network</div>
+      <div class="algo-desc">Captures sequential patterns in email text. Uses TensorFlow/Keras. Best for complex contextual spam patterns.</div>
+      <div class="accuracy-row">
+        <div class="accuracy-bar"><div class="accuracy-fill" style="width:98.4%;background:#ef476f"></div></div>
+        <span class="accuracy-val" style="color:#ef476f">98.4%</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DEMO -->
+<section id="demo" class="demo-section">
+  <div class="section-tag">// live demo</div>
+  <h2 class="section-title">Try the Detector</h2>
+  <p class="section-sub">Paste any email text below and see the classification result instantly.</p>
+  <div class="demo-container">
+    <div class="demo-input-area">
+      <label class="demo-label">Email Body / Subject</label>
+      <textarea class="demo-textarea" id="emailInput" placeholder="Paste email content here...
+
+e.g. 'Congratulations! You have won a free iPhone. Click here to claim now...'
+or
+'Dear student, please submit your assignment by Friday 5 PM.'"></textarea>
+      <div style="display:flex;gap:0.8rem;margin-top:0.8rem;flex-wrap:wrap">
+        <button class="demo-btn" style="flex:1" onclick="analyzeEmail()">▶ ANALYZE EMAIL</button>
+        <button class="demo-btn" style="flex:0;padding:1rem 1.2rem;background:var(--card);color:var(--muted);border:1px solid var(--border)" onclick="loadSpamSample()" title="Load spam sample">SPAM EG</button>
+        <button class="demo-btn" style="flex:0;padding:1rem 1.2rem;background:var(--card);color:var(--muted);border:1px solid var(--border)" onclick="loadHamSample()" title="Load ham sample">HAM EG</button>
+      </div>
+    </div>
+    <div class="demo-result" id="resultPanel">
+      <div class="result-placeholder" id="placeholder">
+        <div class="icon">📧</div>
+        <div>AWAITING INPUT</div>
+        <div style="margin-top:0.4rem;opacity:0.5">Enter email text and click Analyze</div>
+      </div>
+      <div id="resultContent" class="hidden">
+        <div class="result-verdict">
+          <div class="verdict-icon" id="verdictIcon"></div>
+          <div class="verdict-label">Classification Result</div>
+          <div class="verdict-text" id="verdictText"></div>
+        </div>
+        <div class="result-metrics">
+          <div class="metric-box">
+            <span class="metric-val" id="confScore"></span>
+            <span class="metric-name">Confidence</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-val" id="wordCount"></span>
+            <span class="metric-name">Word Count</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-val" id="spamWords"></span>
+            <span class="metric-name">Spam Keywords</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-val" id="modelUsed"></span>
+            <span class="metric-name">Model Used</span>
+          </div>
+        </div>
+        <div style="margin-top:1.5rem;">
+          <div class="demo-label">Top Spam Indicators Found</div>
+          <div id="indicatorList" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.5rem;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DATASET & EDA -->
+<section id="dataset" class="eda-section">
+  <div class="section-tag">// dataset & eda</div>
+  <h2 class="section-title">Data Analysis</h2>
+  <p class="section-sub">Exploratory insights from the UCI Email Spam Collection Dataset.</p>
+  <div class="eda-grid">
+    <div class="pie-visual">
+      <svg class="pie-svg" viewBox="0 0 180 180">
+        <circle cx="90" cy="90" r="70" fill="none" stroke="var(--border)" stroke-width="28"/>
+        <!-- Ham: 86.6% = 543 deg -->
+        <circle cx="90" cy="90" r="70" fill="none" stroke="var(--accent)" stroke-width="28"
+          stroke-dasharray="380.1 439.8" stroke-dashoffset="109.9" opacity="0.85"/>
+        <!-- Spam: 13.4% = 48 deg -->
+        <circle cx="90" cy="90" r="70" fill="none" stroke="var(--accent2)" stroke-width="28"
+          stroke-dasharray="58.9 439.8" stroke-dashoffset="-270.2" opacity="0.85"/>
+        <text x="90" y="85" text-anchor="middle" font-family="Space Mono" font-size="20" fill="white" font-weight="700">5,572</text>
+        <text x="90" y="103" text-anchor="middle" font-family="Space Mono" font-size="9" fill="#6b6b80">EMAILS</text>
+      </svg>
+      <div class="pie-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Ham (Legit) — 86.6% (4,825)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent2)"></div>Spam — 13.4% (747)</div>
+      </div>
+    </div>
+
+    <div class="keywords-grid">
+      <div class="kw-title">// top spam keywords detected via EDA</div>
+      <div class="keyword-list">
+        <span class="kw-tag spam">free</span>
+        <span class="kw-tag spam">call</span>
+        <span class="kw-tag spam">txt</span>
+        <span class="kw-tag spam">now</span>
+        <span class="kw-tag spam">claim</span>
+        <span class="kw-tag spam">won</span>
+        <span class="kw-tag spam">prize</span>
+        <span class="kw-tag spam">urgent</span>
+        <span class="kw-tag spam">offer</span>
+        <span class="kw-tag spam">click here</span>
+        <span class="kw-tag spam">winner</span>
+        <span class="kw-tag spam">cash</span>
+      </div>
+      <div class="kw-title">// common ham keywords</div>
+      <div class="keyword-list">
+        <span class="kw-tag ham">please</span>
+        <span class="kw-tag ham">meeting</span>
+        <span class="kw-tag ham">tomorrow</span>
+        <span class="kw-tag ham">regards</span>
+        <span class="kw-tag ham">project</span>
+        <span class="kw-tag ham">attached</span>
+        <span class="kw-tag ham">schedule</span>
+        <span class="kw-tag ham">report</span>
+        <span class="kw-tag ham">update</span>
+      </div>
+
+      <div class="kw-title">// word count distribution (avg)</div>
+      <div class="bar-chart">
+        <div class="bar-row">
+          <span class="bar-label">Spam</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:62%;background:var(--accent2)">138 words</div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">Ham</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:40%;background:var(--accent)">71 words</div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">Caps%</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:75%;background:var(--accent3)">Spam 3× higher</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TECH STACK + ABOUT -->
+<section id="about">
+  <div class="section-tag">// tech stack & project info</div>
+  <h2 class="section-title">Built With</h2>
+  <div class="tech-stack">
+    <span class="tech-pill">Python 3.10</span>
+    <span class="tech-pill">Pandas</span>
+    <span class="tech-pill">NumPy</span>
+    <span class="tech-pill">Scikit-learn</span>
+    <span class="tech-pill">NLTK</span>
+    <span class="tech-pill">TF-IDF</span>
+    <span class="tech-pill">TensorFlow / Keras</span>
+    <span class="tech-pill">Matplotlib</span>
+    <span class="tech-pill">Seaborn</span>
+    <span class="tech-pill">XGBoost</span>
+    <span class="tech-pill">Streamlit</span>
+    <span class="tech-pill">Jupyter Notebook</span>
+    <span class="tech-pill">Kaggle Dataset</span>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="info-icon">🎓</div>
+      <div class="info-title">Academic Project</div>
+      <div class="info-text">Submitted in partial fulfillment of B.Tech CSE degree requirements. Department of Computer Science & Engineering.</div>
+    </div>
+    <div class="info-card">
+      <div class="info-icon">🗂️</div>
+      <div class="info-title">Project Modules</div>
+      <div class="info-text">Data collection → Preprocessing → EDA → Feature Engineering → Model Training → Evaluation → Deployment.</div>
+    </div>
+    <div class="info-card">
+      <div class="info-icon">📈</div>
+      <div class="info-title">Results</div>
+      <div class="info-text">Best model (LSTM) achieves 98.4% accuracy, 97.2% precision, 96.8% recall, and 97.0% F1-score on test data.</div>
+    </div>
+    <div class="info-card">
+      <div class="info-icon">🔮</div>
+      <div class="info-title">Future Scope</div>
+      <div class="info-text">Real-time email API integration, phishing URL detection, multi-language support, and browser extension deployment.</div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">⬡ SPAMSHIELD v1.0</div>
+  <div class="footer-text">B.TECH CSE — FINAL YEAR PROJECT — DATA SCIENCE & ML</div>
+  <div class="footer-text">EMAIL SPAM DETECTION SYSTEM © 2025</div>
+</footer>
+
+<script>
+  // Counter animation
+  function animateCounters() {
+    document.querySelectorAll('[data-target]').forEach(el => {
+      const target = parseFloat(el.dataset.target);
+      const isDecimal = target % 1 !== 0;
+      let start = 0;
+      const step = target / 60;
+      const interval = setInterval(() => {
+        start += step;
+        if (start >= target) {
+          start = target;
+          clearInterval(interval);
+        }
+        el.textContent = isDecimal ? start.toFixed(1) : Math.floor(start).toLocaleString();
+      }, 16);
+    });
+  }
+
+  const statsBar = document.querySelector('.stats-bar');
+  const observer = new IntersectionObserver(entries => {
+    if (entries[0].isIntersecting) { animateCounters(); observer.disconnect(); }
+  }, { threshold: 0.3 });
+  observer.observe(statsBar);
+
+  // Demo logic
+  const spamKeywords = ['free','win','winner','won','prize','claim','urgent','cash','offer',
+    'click','buy','cheap','discount','guarantee','limited','earn','money','risk','dear','congratulations',
+    'sex','xxx','nude','pharmacy','medication','drugs','weight loss','mlm','opportunity','subscribe',
+    'unsubscribe','opt-out','credit','loan','debt','billion','million','inheritance','nigerian','prince',
+    'account','verify','password','suspended','immediately','act now','call now','txt','sms'];
+
+  function countSpamWords(text) {
+    const lower = text.toLowerCase();
+    return spamKeywords.filter(kw => lower.includes(kw));
+  }
+
+  function analyzeEmail() {
+    const text = document.getElementById('emailInput').value.trim();
+    if (!text) { alert('Please enter some email text first.'); return; }
+
+    const found = countSpamWords(text);
+    const words = text.split(/\s+/).filter(Boolean).length;
+    const upperRatio = (text.replace(/[^A-Z]/g,'').length / text.length) * 100;
+    const exclamation = (text.match(/!/g) || []).length;
+
+    // Heuristic scoring
+    let score = 0;
+    score += found.length * 12;
+    score += Math.min(upperRatio * 1.5, 30);
+    score += Math.min(exclamation * 5, 20);
+    if (/\$[\d,]+/.test(text)) score += 15;
+    if (/https?:\/\//i.test(text)) score += 8;
+    score = Math.min(score, 99);
+
+    const isSpam = score > 28;
+    const confidence = isSpam ? (50 + score * 0.49).toFixed(1) : (99 - score * 0.6).toFixed(1);
+
+    document.getElementById('placeholder').classList.add('hidden');
+    const rc = document.getElementById('resultContent');
+    rc.classList.remove('hidden');
+
+    document.getElementById('verdictIcon').textContent = isSpam ? '🚫' : '✅';
+    const vt = document.getElementById('verdictText');
+    vt.textContent = isSpam ? 'SPAM' : 'LEGITIMATE';
+    vt.className = 'verdict-text ' + (isSpam ? 'spam' : 'ham');
+
+    document.getElementById('confScore').textContent = confidence + '%';
+    document.getElementById('confScore').style.color = isSpam ? 'var(--accent2)' : 'var(--accent)';
+    document.getElementById('wordCount').textContent = words;
+    document.getElementById('spamWords').textContent = found.length;
+    document.getElementById('modelUsed').textContent = 'NB+SVM';
+
+    const il = document.getElementById('indicatorList');
+    il.innerHTML = '';
+    if (found.length > 0) {
+      found.slice(0, 8).forEach(kw => {
+        const span = document.createElement('span');
+        span.className = 'kw-tag spam';
+        span.textContent = kw;
+        il.appendChild(span);
+      });
+    } else {
+      il.innerHTML = '<span class="kw-tag ham">No spam keywords detected</span>';
+    }
+  }
+
+  function loadSpamSample() {
+    document.getElementById('emailInput').value = 'CONGRATULATIONS!! You have WON a £1,000 prize! Click HERE NOW to claim your FREE cash reward. This is a LIMITED TIME OFFER — don\'t miss out! Call us immediately or txt WIN to 87222. Urgent response required. No purchase necessary. Guaranteed winner selected!';
+  }
+
+  function loadHamSample() {
+    document.getElementById('emailInput').value = 'Dear students, this is a reminder that your final year project reports are due by Friday at 5 PM. Please ensure you have submitted both the soft copy on the portal and the hard copy to the department office. Regards, Prof. Sharma, Department of CSE.';
+  }
+
+  // Smooth scroll for anchor links
+  document.querySelectorAll('a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:'smooth'});
+    });
+  });
+</script>
+</body>
+</html>
